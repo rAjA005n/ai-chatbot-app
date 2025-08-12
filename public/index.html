@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hybrid AI Chatbot (Groq + Gemini)</title>
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        #chat-messages::-webkit-scrollbar { width: 6px; }
+        #chat-messages::-webkit-scrollbar-track { background: #f8fafc; }
+        #chat-messages::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .prose { max-width: none; }
+        .listening { color: #ef4444; }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-950 h-screen">
+    <div id="app-view" class="w-full h-screen flex flex-col bg-white dark:bg-gray-900 shadow-2xl rounded-none">
+
+ <div id="chat-view" class="flex-1 flex flex-col h-full bg-gray-50 dark:bg-gray-950 rounded-none md:rounded-2xl">
+            <div class="p-4 border-b dark:border-gray-800 flex items-center justify-between bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md rounded-none md:rounded-t-2xl">
+                <h1 class="text-xl font-bold">AI Assistant</h1>
+                <div class="flex items-center gap-1">
+                    <button id="summarize-button" title="Summarize Conversation" class="p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/></svg>
+                    </button>
+                    <button id="speaker-button" title="Toggle Voice Output" class="p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10">
+                        <svg id="speaker-icon-on" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                        <svg id="speaker-icon-off" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div id="chat-messages" class="flex-1 p-4 md:p-6 space-y-6 overflow-y-auto">
+                 <!-- Initial Bot Message -->
+                <div class="flex items-start gap-3 group">
+                    <div class="w-10 h-10 bg-gradient-to-r from-purple-500 to-indigo-500 text-white p-2 rounded-full flex-shrink-0 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
+                        </svg>
+                    </div>
+                    <div class="relative">
+                        <div class="bg-white dark:bg-gray-800 p-4 rounded-r-2xl rounded-b-2xl max-w-[85%] sm:max-w-lg prose prose-sm dark:prose-invert shadow-sm">
+                           <p>Hello! I'm your AI Assistant. How can I help you today?</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <template id="typing-indicator-template">
+                <div id="typing-indicator" class="flex items-start gap-3"><div class="w-10 h-10 bg-gradient-to-r from-purple-500 to-indigo-500 text-white p-2 rounded-full flex-shrink-0 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></div><div class="bg-gray-200 dark:bg-gray-800 p-4 rounded-r-2xl rounded-b-2xl max-w-lg flex items-center space-x-2"><span class="text-sm text-gray-500 dark:text-gray-400">AI is thinking...</span><div class="w-2 h-2 bg-indigo-400 rounded-full animate-pulse"></div></div></div>
+            </template>
+            <div class="p-4 border-t dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm rounded-none md:rounded-b-2xl">
+                <div id="file-attachment-preview" class="hidden items-center justify-between bg-gray-200 dark:bg-gray-700 p-2 rounded-lg mb-2 text-sm"></div>
+                <div class="flex items-center space-x-2 md:space-x-4">
+                    <label for="file-input" class="cursor-pointer p-3 rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.59a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></label>
+                    <input type="file" id="file-input" class="hidden">
+                    <input type="text" id="user-input" placeholder="Ask anything..." class="flex-1 p-3 bg-gray-100 dark:bg-gray-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 border border-transparent focus:border-indigo-500">
+                    <button id="mic-button" class="p-3 rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
+                    <button id="send-button" class="bg-indigo-600 text-white px-5 py-3 rounded-xl hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // --- DOM Elements ---
+        const dom = {
+            chatMessages: document.getElementById('chat-messages'),
+            userInput: document.getElementById('user-input'),
+            sendButton: document.getElementById('send-button'),
+            micButton: document.getElementById('mic-button'),
+            speakerButton: document.getElementById('speaker-button'),
+            summarizeButton: document.getElementById('summarize-button'),
+            typingIndicatorTemplate: document.getElementById('typing-indicator-template'),
+            fileInput: document.getElementById('file-input'),
+            fileAttachmentPreview: document.getElementById('file-attachment-preview'),
+        };
+        
+        // --- State Variables ---
+        let state = {
+            conversationHistory: [],
+            attachedFileContent: null,
+            attachedFileName: '',
+            isTtsEnabled: true,
+            isListening: false,
+            recognition: null,
+        };
+
+        const defaultHistory = [{ role: "system", content: "You are a helpful assistant. Please format your responses using Markdown." }];
+        state.conversationHistory = [...defaultHistory];
+
+        // --- UI Rendering ---
+        function addMessage(sender, message, shouldSpeak = false) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.classList.add('flex', 'items-start', 'gap-3');
+            
+            if (sender === 'user') {
+                messageWrapper.classList.add('justify-end');
+                messageWrapper.innerHTML = `<div class="bg-indigo-600 text-white p-4 rounded-l-2xl rounded-t-2xl max-w-[85%] sm:max-w-[75%]"><p class="text-sm">${message}</p></div><div class="w-10 h-10 rounded-full bg-gray-300 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center font-bold flex-shrink-0">U</div>`;
+            } else {
+                messageWrapper.classList.add('group');
+                const botIconHTML = `<div class="w-10 h-10 bg-gradient-to-r from-purple-500 to-indigo-500 text-white p-2 rounded-full flex-shrink-0 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></div>`;
+                const messageBubbleContainer = document.createElement('div');
+                messageBubbleContainer.className = 'relative';
+                const messageContainer = document.createElement('div');
+                messageContainer.classList.add('bg-white','dark:bg-gray-800','p-4','rounded-r-2xl','rounded-b-2xl','max-w-[85%]', 'sm:max-w-lg','prose','prose-sm','dark:prose-invert','shadow-sm');
+                messageContainer.innerHTML = marked.parse(message);
+                const copyButton = document.createElement('button');
+                copyButton.className = 'absolute top-2 right-2 p-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none';
+                copyButton.title = 'Copy text';
+                copyButton.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+                copyButton.onclick = (e) => {
+                    e.stopPropagation();
+                    const textToCopy = messageContainer.textContent;
+                    const textArea = document.createElement("textarea");
+                    textArea.value = textToCopy;
+                    textArea.style.position="fixed"; textArea.style.opacity="0";
+                    document.body.appendChild(textArea);
+                    textArea.focus(); textArea.select();
+                    try {
+                        document.execCommand('copy');
+                        copyButton.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+                        setTimeout(() => { copyButton.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`; }, 2000);
+                    } catch (err) { console.error('Copy failed', err); }
+                    document.body.removeChild(textArea);
+                };
+                messageBubbleContainer.appendChild(messageContainer);
+                messageBubbleContainer.appendChild(copyButton);
+                messageWrapper.innerHTML = botIconHTML;
+                messageWrapper.appendChild(messageBubbleContainer);
+                if (state.isTtsEnabled && messageContainer && shouldSpeak) {
+                    speakText(messageContainer.textContent);
+                }
+            }
+            dom.chatMessages.appendChild(messageWrapper);
+            dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+        }
+
+        // --- Gemini API Functions ---
+        async function callGeminiAPI(prompt) {
+            const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+            try {
+                const response = await fetch('/api/gemini/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (!response.ok) throw new Error(`Gemini API Error: ${response.status}`);
+                const result = await response.json();
+                return result.candidates[0].content.parts[0].text;
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                addMessage('assistant', `Could not connect to Gemini: ${error.message}`);
+                return null;
+            }
+        }
+
+        async function handleSummarize() {
+            if (state.conversationHistory.length <= 1) { addMessage('assistant', "There's nothing to summarize yet."); return; }
+            const conversationText = state.conversationHistory.map(m => `${m.role}: ${m.content}`).join('\n');
+            const prompt = `Please provide a concise, one-paragraph summary of the following conversation:\n\n${conversationText}`;
+            const summary = await callGeminiAPI(prompt);
+            if (summary) addMessage('assistant', `**Summary:**\n${summary}`);
+        }
+
+        // --- Main Send Logic ---
+        async function handleSendMessage(source = 'text') {
+            const message = dom.userInput.value.trim();
+            if (!message && !state.attachedFileContent) return;
+            
+            const displayMessage = message || `(Question about ${state.attachedFileName})`;
+            addMessage('user', displayMessage);
+            
+            const userMessageObject = { role: "user", content: message };
+            state.conversationHistory.push(userMessageObject);
+
+            const messagesForApi = [...state.conversationHistory];
+            if (state.attachedFileContent) {
+                const lastMessage = messagesForApi.pop();
+                lastMessage.content = `CONTEXT FROM FILE (${state.attachedFileName}):\n---\n${state.attachedFileContent}\n---\n\nQuestion: ${message}`;
+                messagesForApi.push(lastMessage);
+            }
+
+            dom.userInput.value = '';
+            setInputsDisabled(true);
+
+            const typingIndicator = dom.typingIndicatorTemplate.content.cloneNode(true);
+            dom.chatMessages.appendChild(typingIndicator);
+            dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+
+            const botResponse = await getGroqResponse(messagesForApi);
+            
+            if (state.attachedFileContent) removeAttachedFile();
+            document.getElementById('typing-indicator')?.remove();
+
+            const shouldSpeak = source === 'voice';
+            addMessage('assistant', botResponse, shouldSpeak);
+            state.conversationHistory.push({ role: "assistant", content: botResponse });
+            
+            setInputsDisabled(false);
+        }
+        
+        async function getGroqResponse(messagesForApi) {
+            const maxHistoryLength = 12; 
+            let truncatedHistory = messagesForApi;
+
+            if (messagesForApi.length > maxHistoryLength) {
+                truncatedHistory = [
+                    messagesForApi[0],
+                    ...messagesForApi.slice(-maxHistoryLength)
+                ];
+            }
+
+            const payload = { model: "llama3-8b-8192", messages: truncatedHistory };
+            try {
+                const response = await fetch('/api/groq/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(`Groq API Error: ${response.status} - ${errorData.error}`);
+                }
+                const result = await response.json();
+                return result.choices[0].message.content;
+            } catch (error) {
+                console.error("Groq API call failed:", error);
+                return `Error connecting to Groq: ${error.message}`;
+            }
+        }
+        
+        function setInputsDisabled(disabled) {
+            dom.sendButton.disabled = disabled;
+            dom.micButton.disabled = disabled;
+            dom.userInput.disabled = disabled;
+            dom.userInput.focus();
+        }
+
+        // --- Event Listeners ---
+        dom.sendButton.addEventListener('click', () => handleSendMessage('text'));
+        dom.userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleSendMessage('text'); });
+        dom.summarizeButton.addEventListener('click', handleSummarize);
+        
+        function speakText(text){if('speechSynthesis'in window){window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(text);window.speechSynthesis.speak(utterance);}}
+        
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            state.recognition = new SpeechRecognition();
+            state.recognition.continuous = false;
+            state.recognition.interimResults = true;
+            
+            state.recognition.onstart = () => { state.isListening = true; dom.micButton.classList.add('listening'); dom.userInput.placeholder = "Listening..."; };
+            state.recognition.onend = () => { state.isListening = false; dom.micButton.classList.remove('listening'); dom.userInput.placeholder = "Ask anything..."; };
+            state.recognition.onresult = (event) => {
+                let finalTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; ++i) { if (event.results[i].isFinal) { finalTranscript += event.results[i][0].transcript; } }
+                dom.userInput.value = finalTranscript;
+                if (finalTranscript.trim()) { state.recognition.stop(); handleSendMessage('voice'); }
+            };
+            state.recognition.onerror = (e) => console.error("Speech recognition error:", e.error);
+        } else { dom.micButton.style.display = 'none'; }
+
+        dom.micButton.addEventListener('click', () => {
+            if (!state.recognition) return;
+            state.isListening ? state.recognition.stop() : state.recognition.start();
+        });
+
+        dom.speakerButton.addEventListener('click', () => {
+            state.isTtsEnabled = !state.isTtsEnabled;
+            document.getElementById('speaker-icon-on').classList.toggle('hidden', !state.isTtsEnabled);
+            document.getElementById('speaker-icon-off').classList.toggle('hidden', state.isTtsEnabled);
+            if (!state.isTtsEnabled) window.speechSynthesis.cancel();
+        });
+
+        dom.fileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            const allowedTypes = ['text/plain', 'text/markdown', 'text/csv', 'text/html', 'application/javascript', 'text/x-python'];
+            if (!allowedTypes.some(type => file.type.startsWith(type))) {
+                addMessage('assistant', `Sorry, I cannot analyze this file type. Please upload a plain text file.`);
+                dom.fileInput.value = ''; return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => { state.attachedFileContent = e.target.result; state.attachedFileName = file.name; showFilePreview(); };
+            reader.readAsText(file);
+        });
+
+        function showFilePreview() {
+            dom.fileAttachmentPreview.innerHTML = `<span class="flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg><span>${state.attachedFileName}</span></span><button id="remove-file-btn" class="p-1"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>`;
+            dom.fileAttachmentPreview.classList.remove('hidden');
+            dom.fileAttachmentPreview.classList.add('flex');
+            document.getElementById('remove-file-btn').addEventListener('click', removeAttachedFile);
+        }
+
+        function removeAttachedFile() {
+            state.attachedFileContent = null;
+            state.attachedFileName = '';
+            dom.fileInput.value = '';
+            dom.fileAttachmentPreview.classList.add('hidden');
+        }
+
+    </script>
+</body>
+</html>
